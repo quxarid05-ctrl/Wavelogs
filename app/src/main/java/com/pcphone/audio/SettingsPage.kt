@@ -97,9 +97,9 @@ fun SettingsPage(scroll: ScrollState) {
             Spacer(Modifier.height(10.dp))
             T(
                 when (Store.latMode) {
-                    0 -> "Lowest delay. May crackle on some phones."
-                    1 -> "Good for most phones."
-                    else -> "Smoothest sound, a little more delay."
+                    0 -> "Smallest buffer, lowest delay. Can crackle if the phone or USB is busy."
+                    1 -> "A bit more buffer. Safer, adds roughly 10–20 ms."
+                    else -> "Biggest buffer. Smoothest sound, adds roughly 40 ms or more."
                 },
                 12, p.sub
             )
@@ -129,6 +129,9 @@ fun SettingsPage(scroll: ScrollState) {
                 { Store.theme = it; Store.save() },
                 Modifier.fillMaxWidth(), height = 44.dp
             )
+        }
+        ToggleRow(Ic.ACTIVITY, "Live level dots", "Dots under the volume sliders. Turns off by itself in battery saver", Store.levelDots) {
+            Store.levelDots = it; Store.save()
         }
         Card(pad = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {

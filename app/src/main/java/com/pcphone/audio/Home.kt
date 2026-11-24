@@ -27,6 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,6 +209,7 @@ private fun DirectionCard(
     actionAccent: Boolean,
     actionDanger: Boolean,
     onAction: () -> Unit,
+    holdMode: Boolean = false,
 ) {
     val p = P
     val a by animateFloatAsState(if (lively) 1f else 0.55f, tween(320))
@@ -224,9 +230,44 @@ private fun DirectionCard(
         }
         RangeSlider(volume, onVolume, onDone = { Store.save() }, enabled = on)
         Spacer(Modifier.height(4.dp))
-        LevelDots(level, on && Live.conn == 2)
+        LevelDots(level, on && Live.conn == 2 && Store.levelDots && !Live.powerSave)
         Spacer(Modifier.height(14.dp))
-        PillButton(actionLabel, actionIcon, accent = actionAccent, danger = actionDanger, onClick = onAction)
+        if (holdMode) HoldPill()
+        else PillButton(actionLabel, actionIcon, accent = actionAccent, danger = actionDanger, onClick = onAction)
+    }
+}
+
+/** Hold-to-talk button for the Microphone card (used when Mic mode is Hold). */
+@Composable
+private fun HoldPill() {
+    val p = P
+    var pressed by remember { mutableStateOf(false) }
+    val bg by animateColorAsState(if (pressed) p.green else p.soft, tween(160))
+    val fg by animateColorAsState(if (pressed) Color.White else p.primary, tween(160))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true
+                    Store.holdDown()
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        Store.holdUp()
+                        pressed = false
+                    }
+                })
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Ico(Ic.MIC, 17.dp, fg, 2f)
+        Spacer(Modifier.width(8.dp))
+        T(if (pressed) "Talking…" else "Hold to talk", 13, fg, FontWeight.SemiBold)
     }
 }
 
@@ -264,6 +305,7 @@ private fun MicCard() {
         onVolume = { Store.micGain = it },
         level = Live.micLevel,
         lively = Live.conn == 2 && Store.micOn,
+        holdMode = Store.micMode == 0,
         actionLabel = if (muted) "Muted · tap to unmute" else "Mute",
         actionIcon = Ic.MIC_OFF,
         actionAccent = false,

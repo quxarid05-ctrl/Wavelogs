@@ -273,8 +273,8 @@ class AudioService : Service() {
     // ---------------------------------------------------------------- audio
 
     private fun latFrames(minBytes: Int): Int {
-        val mul = when (Store.latMode) { 0 -> 1; 1 -> 2; else -> 4 }
-        return (minBytes / 4) * mul
+        val mul = when (Store.latMode) { 0 -> 1f; 1 -> 1.5f; else -> 3f }
+        return ((minBytes / 4) * mul).toInt()
     }
 
     private fun openMonitor(): AudioTrack? = try {

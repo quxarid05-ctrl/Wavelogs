@@ -10,7 +10,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.PowerManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -105,6 +114,23 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
         (view.context as? MainActivity)?.setKeepOn(Store.keepScreen && Live.conn == 2)
     }
 
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        val pm = ctx.getSystemService(PowerManager::class.java)
+        Live.powerSave = pm?.isPowerSaveMode == true
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                Live.powerSave = pm?.isPowerSaveMode == true
+            }
+        }
+        ctx.registerReceiver(r, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        onDispose { ctx.unregisterReceiver(r) }
+    }
+    LaunchedEffect(Unit) {
+        delay(1500)
+        Ui.introDone = true
+    }
+
     var tab by remember { mutableIntStateOf(0) }
     val homeScroll = rememberScrollState()
     val micScroll = rememberScrollState()
@@ -116,11 +142,31 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
 
     CompositionLocalProvider(LocalPal provides pal) {
         Box(Modifier.fillMaxSize().background(pal.bg)) {
-            Crossfade(tab, animationSpec = tween(220), label = "page") { t ->
-                when (t) {
-                    0 -> HomePage(homeScroll, onToggle)
-                    1 -> MicPage(micScroll, onRequestMic)
-                    else -> SettingsPage(setScroll)
+            for (i in 0..2) {
+                val a by animateFloatAsState(if (tab == i) 1f else 0f, tween(180), label = "pg$i")
+                if (tab == i || a > 0.005f) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = a }
+                            .then(
+                                if (tab == i) Modifier
+                                else Modifier.pointerInput(Unit) {      // old page fades out and ignores touches
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                                            e.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                            )
+                    ) {
+                        when (i) {
+                            0 -> HomePage(homeScroll, onToggle)
+                            1 -> MicPage(micScroll, onRequestMic)
+                            else -> SettingsPage(setScroll)
+                        }
+                    }
                 }
             }
             NavDock(

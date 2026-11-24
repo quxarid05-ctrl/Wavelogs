@@ -74,8 +74,8 @@ fun EqSheet() {
             AnimatedContent(
                 targetState = eq.advanced,
                 transitionSpec = {
-                    (fadeIn(tween(240, delayMillis = 100)) togetherWith fadeOut(tween(100)))
-                        .using(SizeTransform(clip = false) { _, _ -> tween(280) })
+                    (fadeIn(tween(220, delayMillis = 140)) togetherWith fadeOut(tween(120)))
+                        .using(SizeTransform(clip = true) { _, _ -> tween(300, delayMillis = 60) })
                 },
                 label = "eqmode"
             ) { adv ->

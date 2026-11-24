@@ -107,7 +107,8 @@ object Store {
     var gate by mutableFloatStateOf(20f)
     var monitorOn by mutableStateOf(false)
     var monitorVol by mutableFloatStateOf(40f)
-    var latMode by mutableIntStateOf(1)        // 0 low, 1 balanced, 2 safe
+    var latMode by mutableIntStateOf(0)        // 0 low, 1 balanced, 2 safe
+    var levelDots by mutableStateOf(true)
     var calib by mutableFloatStateOf(0f)
     var autoStopMin by mutableIntStateOf(15)
     var soundOnConnect by mutableStateOf(true)
@@ -160,7 +161,8 @@ object Store {
         gate = p.getFloat("gate", 20f)
         monitorOn = p.getBoolean("monOn", false)
         monitorVol = p.getFloat("monVol", 40f)
-        latMode = p.getInt("latMode", 1).coerceIn(0, 2)
+        latMode = p.getInt("latMode2", 0).coerceIn(0, 2)
+        levelDots = p.getBoolean("dots", true)
         calib = p.getFloat("calib", 0f)
         autoStopMin = p.getInt("autoStop", 15)
         soundOnConnect = p.getBoolean("snd", true)
@@ -213,7 +215,7 @@ object Store {
         ed.putInt("micMode", micMode).putInt("src", micSrc)
         ed.putBoolean("ns", noiseSup).putBoolean("agc", agc).putFloat("gate", gate)
         ed.putBoolean("monOn", monitorOn).putFloat("monVol", monitorVol)
-        ed.putInt("latMode", latMode).putFloat("calib", calib)
+        ed.putInt("latMode2", latMode).putFloat("calib", calib).putBoolean("dots", levelDots)
         ed.putInt("autoStop", autoStopMin).putBoolean("snd", soundOnConnect)
         ed.putBoolean("notifBtn", notifButtons).putBoolean("keepOn", keepScreen)
         ed.putInt("theme", theme).putInt("graphWin", graphWin)
@@ -270,7 +272,7 @@ object Store {
         muted = true; holding = false
         micMode = 1; micSrc = 0; noiseSup = true; agc = false; gate = 20f
         monitorOn = false; monitorVol = 40f
-        latMode = 1; calib = 0f; autoStopMin = 15
+        latMode = 0; levelDots = true; calib = 0f; autoStopMin = 15
         soundOnConnect = true; notifButtons = true; keepScreen = false
         theme = 0; graphWin = 60
         earEq.set(BUILT_IN[0].v); micEq.set(BUILT_IN[0].v)

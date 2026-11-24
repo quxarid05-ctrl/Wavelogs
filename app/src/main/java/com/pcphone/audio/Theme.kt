@@ -167,10 +167,12 @@ fun Card(
 /** Fades and slides a card in. Plays once when the screen opens. */
 @Composable
 fun Reveal(index: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    var shown by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(Ui.introDone) }
     LaunchedEffect(Unit) {
-        delay(index * 55L)
-        shown = true
+        if (!shown) {
+            delay(index * 55L)
+            shown = true
+        }
     }
     val a by animateFloatAsState(if (shown) 1f else 0f, tween(380))
     androidx.compose.foundation.layout.Box(

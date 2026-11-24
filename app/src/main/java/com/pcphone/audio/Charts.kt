@@ -106,11 +106,6 @@ fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifie
             )
             drawPath(line, p.primary, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        val lp = mPts.last()
-        if (lp.x <= w + 1f) {
-            drawCircle(p.primary.copy(alpha = 0.25f), 7.dp.toPx(), Offset(min(lp.x, w - 4.dp.toPx()), lp.y))
-            drawCircle(p.primary, 3.6.dp.toPx(), Offset(min(lp.x, w - 4.dp.toPx()), lp.y))
-        }
     }
 }
 

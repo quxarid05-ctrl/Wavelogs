@@ -21,6 +21,7 @@ object Live {
     var testLevels by mutableStateOf<List<Float>>(emptyList())
     var testHas by mutableStateOf(false)
     var now by mutableLongStateOf(System.currentTimeMillis())
+    var powerSave by mutableStateOf(false)
 
     fun pull() {
         val c = Store.conn
@@ -45,6 +46,8 @@ object Live {
 
 /** Which sheets and dialogs are open. */
 object Ui {
+    /** True after the first start-up animation, so switching tabs never replays it. */
+    var introDone = false
     var eqOpen by mutableStateOf(false)
     var eqTarget by mutableIntStateOf(0)        // 0 earbuds, 1 microphone
     var calOpen by mutableStateOf(false)

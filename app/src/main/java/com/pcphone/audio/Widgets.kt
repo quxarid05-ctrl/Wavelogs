@@ -14,6 +14,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -216,7 +224,6 @@ fun LevelDots(level: Float, active: Boolean, modifier: Modifier = Modifier) {
             val c = Offset(r + span * i / (n - 1), size.height / 2)
             if (i < lit) {
                 val col = if (i >= (n * 0.82f).toInt()) p.peach else p.primary
-                drawCircle(col.copy(alpha = 0.25f), r * 1.9f, c)
                 drawCircle(col, r, c)
             } else {
                 drawCircle(p.track, r, c)
@@ -258,16 +265,22 @@ fun RangeSlider(
                         return ((v / step).roundToInt() * step).coerceIn(min, max)
                     }
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    change(at(down.position.x))
-                    down.consume()
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull() ?: break
-                        if (!c.pressed) break
-                        change(at(c.position.x))
-                        c.consume()
+                    // Only a sideways drag moves the slider. Scrolling up/down or a first touch never does.
+                    val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
+                    if (slop != null) {
+                        change(at(slop.position.x))
+                        horizontalDrag(slop.id) { c ->
+                            change(at(c.position.x))
+                            c.consume()
+                        }
+                        done()
+                    } else {
+                        val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (up != null && up.changedToUp() && !up.isConsumed) {   // a clean tap
+                            change(at(down.position.x))
+                            done()
+                        }
                     }
-                    done()
                 }
             }
     ) {
@@ -311,16 +324,21 @@ fun VSlider(
                         return ((v / step).roundToInt() * step).coerceIn(min, max)
                     }
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    change(at(down.position.y))
-                    down.consume()
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull() ?: break
-                        if (!c.pressed) break
-                        change(at(c.position.y))
-                        c.consume()
+                    val slop = awaitVerticalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
+                    if (slop != null) {
+                        change(at(slop.position.y))
+                        verticalDrag(slop.id) { c ->
+                            change(at(c.position.y))
+                            c.consume()
+                        }
+                        done()
+                    } else {
+                        val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (up != null && up.changedToUp() && !up.isConsumed) {
+                            change(at(down.position.y))
+                            done()
+                        }
                     }
-                    done()
                 }
             }
     ) {
@@ -364,7 +382,7 @@ fun Sheet(
     }
     if (!present) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val maxH = maxHeight * 0.92f
+        val maxH = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - 6.dp
         Box(
             Modifier
                 .fillMaxSize()
@@ -402,7 +420,7 @@ fun Sheet(
                             onVerticalDrag = { _, dy -> drag = (drag + dy).coerceAtLeast(0f) }
                         )
                     }
-                    .padding(top = 10.dp, bottom = 12.dp),
+                    .padding(top = 8.dp, bottom = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(Modifier.size(44.dp, 5.dp).background(p.track, CircleShape))
