@@ -1,0 +1,223 @@
+package com.pcphone.audio
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+
+/** Catmull-Rom spline through the points, as a cubic Bezier path. */
+private fun smooth(path: Path, pts: List<Offset>) {
+    if (pts.isEmpty()) return
+    path.moveTo(pts[0].x, pts[0].y)
+    for (i in 0 until pts.size - 1) {
+        val p0 = pts.getOrElse(i - 1) { pts[i] }
+        val p1 = pts[i]
+        val p2 = pts[i + 1]
+        val p3 = pts.getOrElse(i + 2) { p2 }
+        path.cubicTo(
+            p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f,
+            p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f,
+            p2.x, p2.y
+        )
+    }
+}
+
+/**
+ * Latency graph. Solid orange line = measured (USB ping + phone buffer),
+ * dashed grey line = estimated (PC + phone hardware). Scrolls left smoothly once per second.
+ */
+@Composable
+fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifier, height: Dp = 112.dp) {
+    val p = P
+    val shift = remember { Animatable(0f) }
+    val last = data.lastOrNull()
+    LaunchedEffect(last) {
+        if (last != null && data.size > 1) {
+            shift.snapTo(1f)
+            shift.animateTo(0f, tween(1000, easing = LinearEasing))
+        }
+    }
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val w = size.width
+        val h = size.height
+        val pad = 8.dp.toPx()
+        for (f in listOf(0.25f, 0.5f, 0.75f)) {
+            drawLine(p.border, Offset(0f, h * f), Offset(w, h * f), 1.dp.toPx())
+        }
+        if (data.size < 2) {
+            drawLine(
+                p.track, Offset(0f, h - pad), Offset(w, h - pad), 1.6.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+            )
+            return@Canvas
+        }
+        var top = 20f
+        for (d in data) top = max(top, max(d.measured, d.estimated))
+        top *= 1.25f
+        val step = w / (max(window, 2) - 1)
+        val off = shift.value * step
+        fun xOf(i: Int) = w - (data.size - 1 - i) * step + off
+        fun yOf(v: Float) = h - pad - (v / top).coerceIn(0f, 1f) * (h - 2 * pad)
+
+        val mPts = data.mapIndexed { i, d -> Offset(xOf(i), yOf(d.measured)) }
+        val ePts = data.mapIndexed { i, d -> Offset(xOf(i), yOf(d.estimated)) }
+        val line = Path().also { smooth(it, mPts) }
+        val area = Path().also {
+            smooth(it, mPts)
+            it.lineTo(mPts.last().x, h)
+            it.lineTo(mPts.first().x, h)
+            it.close()
+        }
+        val est = Path().also { smooth(it, ePts) }
+        clipRect(0f, 0f, w, h) {
+            drawPath(area, Brush.verticalGradient(listOf(p.primary.copy(alpha = 0.22f), p.primary.copy(alpha = 0f))))
+            drawPath(
+                est, p.faint,
+                style = Stroke(
+                    width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+                )
+            )
+            drawPath(line, p.primary, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        val lp = mPts.last()
+        if (lp.x <= w + 1f) {
+            drawCircle(p.primary.copy(alpha = 0.25f), 7.dp.toPx(), Offset(min(lp.x, w - 4.dp.toPx()), lp.y))
+            drawCircle(p.primary, 3.6.dp.toPx(), Offset(min(lp.x, w - 4.dp.toPx()), lp.y))
+        }
+    }
+}
+
+private const val WAVE_N = 48
+
+private fun DrawScope.drawWave(levels: FloatArray, phase: Float, base: Int, p: Pal, alpha: Float) {
+    val w = size.width
+    val h = size.height
+    val mid = h / 2
+    val seg = w / (WAVE_N - 1)
+    val path = Path()
+    var x0 = -phase * seg
+    path.moveTo(x0, mid)
+    for (i in 0 until WAVE_N) {
+        val dir = if ((base + i) % 2 == 0) -1f else 1f
+        val amp = max(0.04f, min(1f, levels[i] * 1.15f)) * (h / 2 - 4.dp.toPx())
+        val x1 = x0 + seg
+        path.cubicTo(x0 + seg * 0.15f, mid + dir * amp * 1.3f, x0 + seg * 0.85f, mid + dir * amp * 1.3f, x1, mid)
+        x0 = x1
+    }
+    val brush = Brush.horizontalGradient(
+        0f to p.primary.copy(alpha = 0.25f),
+        0.2f to p.primary,
+        0.8f to p.peach,
+        1f to p.peach.copy(alpha = 0.25f),
+        startX = 0f, endX = w
+    )
+    drawPath(path, brush, alpha = alpha, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** Live waveform that scrolls smoothly. [level] is read about 11 times a second. */
+@Composable
+fun WaveformLive(level: () -> Float, dim: Boolean, modifier: Modifier = Modifier, height: Dp = 96.dp) {
+    val p = P
+    val get by rememberUpdatedState(level)
+    val levels = remember { FloatArray(WAVE_N) }
+    val base = remember { intArrayOf(0) }
+    val frame = remember { mutableLongStateOf(0L) }
+    val phaseState = remember { floatArrayOf(0f) }
+    LaunchedEffect(Unit) {
+        var lastPush = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (lastPush == 0L) lastPush = now
+                if (now - lastPush >= 90_000_000L) {
+                    for (i in 0 until WAVE_N - 1) levels[i] = levels[i + 1]
+                    levels[WAVE_N - 1] = get()
+                    base[0] = base[0] + 1
+                    lastPush = now
+                }
+                phaseState[0] = ((now - lastPush) / 90_000_000f).coerceIn(0f, 1f)
+                frame.longValue = now
+            }
+        }
+    }
+    val a by animateFloatAsState(if (dim) 0.4f else 1f, tween(300))
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        frame.longValue   // redraw every frame
+        drawWave(levels, phaseState[0], base[0], p, a)
+    }
+}
+
+/** Static waveform for a finished recording (levels 0..1). */
+@Composable
+fun WaveformStatic(levels: List<Float>, modifier: Modifier = Modifier, height: Dp = 56.dp) {
+    val p = P
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val arr = FloatArray(WAVE_N)
+        val n = levels.size
+        for (i in 0 until WAVE_N) {
+            arr[i] = if (n == 0) 0f else levels[min(n - 1, (i.toFloat() / (WAVE_N - 1) * (n - 1)).toInt())]
+        }
+        drawWave(arr, 0f, 0, p, 1f)
+    }
+}
+
+/** Frequency response curve (20 Hz to 20 kHz) of the equalizer, with a dot on each band. */
+@Composable
+fun EqCurve(snap: EqSnap, modifier: Modifier = Modifier, height: Dp = 96.dp) {
+    val p = P
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val w = size.width
+        val h = size.height
+        val range = 18.0
+        fun xOf(f: Double) = (ln(f / 20.0) / ln(1000.0)).toFloat() * w
+        fun yOf(db: Double) = (h / 2f - (db.coerceIn(-range, range) / range).toFloat() * (h / 2f - 6.dp.toPx()))
+        drawLine(p.border, Offset(0f, h / 2), Offset(w, h / 2), 1.dp.toPx())
+        val specs = EqMath.specs(snap)
+        val pts = ArrayList<Offset>()
+        val n = 48
+        for (i in 0 until n) {
+            val f = 20.0 * Math.pow(1000.0, i / (n - 1.0))
+            pts.add(Offset(xOf(f), yOf(EqMath.responseDb(specs, f))))
+        }
+        val line = Path().also { smooth(it, pts) }
+        val area = Path().also {
+            smooth(it, pts)
+            it.lineTo(w, h / 2)
+            it.lineTo(0f, h / 2)
+            it.close()
+        }
+        drawPath(area, Brush.verticalGradient(listOf(p.primary.copy(alpha = 0.2f), p.primary.copy(alpha = 0.02f))))
+        drawPath(line, p.primary, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        for (f in EqMath.BAND_HZ) {
+            val c = Offset(xOf(f), yOf(EqMath.responseDb(specs, f)))
+            drawCircle(Color.White, 5.dp.toPx(), c)
+            drawCircle(p.primary, 5.dp.toPx(), c, style = Stroke(width = 2.dp.toPx()))
+        }
+    }
+}
