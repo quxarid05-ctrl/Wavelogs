@@ -17,6 +17,7 @@ import android.os.PowerManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -152,13 +153,9 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
                             .graphicsLayer { alpha = a }
                             .then(
                                 if (tab == i) Modifier
-                                else Modifier.pointerInput(Unit) {      // old page fades out and ignores touches
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val e = awaitPointerEvent(PointerEventPass.Initial)
-                                            e.changes.forEach { it.consume() }
-                                        }
-                                    }
+                                else Modifier.layout { m, c ->          // hidden page: zero size, so it takes no touches
+                                    val pl = m.measure(c)
+                                    layout(0, 0) { pl.place(0, 0) }
                                 }
                             )
                     ) {

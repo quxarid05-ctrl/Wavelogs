@@ -212,6 +212,7 @@ private fun DirectionCard(
     holdMode: Boolean = false,
 ) {
     val p = P
+    val usable = on && Live.conn == 2
     val a by animateFloatAsState(if (lively) 1f else 0.55f, tween(320))
     Card(Modifier.graphicsLayer { alpha = a }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,12 +229,12 @@ private fun DirectionCard(
             T("Volume", 13, p.sub, FontWeight.Medium)
             T("${volume.roundToInt()}", 13, p.text, FontWeight.Bold, tnum = true)
         }
-        RangeSlider(volume, onVolume, onDone = { Store.save() }, enabled = on)
+        RangeSlider(volume, onVolume, onDone = { Store.save() }, enabled = usable)
         Spacer(Modifier.height(4.dp))
         LevelDots(level, on && Live.conn == 2 && Store.levelDots && !Live.powerSave)
         Spacer(Modifier.height(14.dp))
-        if (holdMode) HoldPill(on)
-        else PillButton(actionLabel, actionIcon, accent = actionAccent, danger = actionDanger, enabled = on, onClick = onAction)
+        if (holdMode) HoldPill(usable)
+        else PillButton(actionLabel, actionIcon, accent = actionAccent, danger = actionDanger, enabled = usable, onClick = onAction)
     }
 }
 
