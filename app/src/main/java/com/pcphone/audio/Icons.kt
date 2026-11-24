@@ -49,6 +49,8 @@ object Ic {
     const val WAVE = "wave"
     const val TIMER = "timer"
     const val LIST = "list"
+    const val FILTER = "filter"
+    const val DOTS = "dots"
 
     val data: Map<String, List<String>> = mapOf(
         HOME to listOf("M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M9 22V12h6v10"),
@@ -123,6 +125,8 @@ object Ic {
         INFO to listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 16v-4", "M12 8h.01"),
         WAVE to listOf("M2 12h2l2-6 3 12 3-14 3 16 3-10 2 4h3"),
         TIMER to listOf("M10 2h4", "M12 14l3-3", "M12 5a8 8 0 1 0 0 16a8 8 0 1 0 0-16z"),
+        FILTER to listOf("M22 3H2l8 9.46V19l4 2v-8.54L22 3z"),
+        DOTS to listOf("M4 12h.01", "M9 12h.01", "M14 12h.01", "M19 12h.01", "M6.5 6h.01", "M11.5 6h.01", "M16.5 6h.01", "M6.5 18h.01", "M11.5 18h.01", "M16.5 18h.01"),
         LIST to listOf("M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"),
     )
 

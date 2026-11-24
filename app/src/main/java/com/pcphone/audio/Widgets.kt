@@ -117,6 +117,7 @@ fun PillButton(
     modifier: Modifier = Modifier,
     accent: Boolean = false,
     danger: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val p = P
@@ -130,9 +131,10 @@ fun PillButton(
         modifier
             .fillMaxWidth()
             .height(44.dp)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
             .background(bg)
-            .tap(scaleTo = 0.98f, onClick = onClick),
+            .tap(enabled = enabled, scaleTo = 0.98f, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {

@@ -30,8 +30,8 @@ object Live {
             connSince = if (c == 2) System.currentTimeMillis() else 0L
         }
         // levels rise at once and fall slowly, so the dots and the wave look smooth
-        earLevel = max(Store.earLevelRaw, earLevel * 0.82f).let { if (it < 0.01f) 0f else it }
-        micLevel = max(Store.micLevelRaw, micLevel * 0.82f).let { if (it < 0.01f) 0f else it }
+        if (Ui.tab == 0) earLevel = max(Store.earLevelRaw, earLevel * 0.82f).let { if (it < 0.01f) 0f else it }
+        if (Ui.tab <= 1) micLevel = max(Store.micLevelRaw, micLevel * 0.82f).let { if (it < 0.01f) 0f else it }
         val h = Store.history
         if (h !== history) history = h
         autoStopLeft = Store.autoStopLeft
@@ -40,7 +40,8 @@ object Live {
         val tl = Store.testLevels
         if (tl !== testLevels) testLevels = tl
         testHas = Store.testHas
-        now = System.currentTimeMillis()
+        val t = System.currentTimeMillis()
+        if (t - now >= 1000L) now = t
     }
 }
 
@@ -48,6 +49,8 @@ object Live {
 object Ui {
     /** True after the first start-up animation, so switching tabs never replays it. */
     var introDone = false
+    /** Page on screen: 0 home, 1 mic, 2 settings. Hidden pages skip their per-frame work. */
+    @Volatile var tab = 0
     var eqOpen by mutableStateOf(false)
     var eqTarget by mutableIntStateOf(0)        // 0 earbuds, 1 microphone
     var calOpen by mutableStateOf(false)

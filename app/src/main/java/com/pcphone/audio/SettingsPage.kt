@@ -62,7 +62,7 @@ fun SettingsPage(scroll: ScrollState) {
         }
         Card(pad = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconCircle(Ic.ACTIVITY, true)
+                IconCircle(Ic.FILTER, true)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     T("Noise gate", 15, p.text, FontWeight.SemiBold)
@@ -130,7 +130,7 @@ fun SettingsPage(scroll: ScrollState) {
                 Modifier.fillMaxWidth(), height = 44.dp
             )
         }
-        ToggleRow(Ic.ACTIVITY, "Live level dots", "Dots under the volume sliders. Turns off by itself in battery saver", Store.levelDots) {
+        ToggleRow(Ic.DOTS, "Live level dots", "Dots under the volume sliders. Turns off by itself in battery saver", Store.levelDots) {
             Store.levelDots = it; Store.save()
         }
         Card(pad = 16.dp) {

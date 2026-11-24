@@ -232,14 +232,14 @@ private fun DirectionCard(
         Spacer(Modifier.height(4.dp))
         LevelDots(level, on && Live.conn == 2 && Store.levelDots && !Live.powerSave)
         Spacer(Modifier.height(14.dp))
-        if (holdMode) HoldPill()
-        else PillButton(actionLabel, actionIcon, accent = actionAccent, danger = actionDanger, onClick = onAction)
+        if (holdMode) HoldPill(on)
+        else PillButton(actionLabel, actionIcon, accent = actionAccent, danger = actionDanger, enabled = on, onClick = onAction)
     }
 }
 
 /** Hold-to-talk button for the Microphone card (used when Mic mode is Hold). */
 @Composable
-private fun HoldPill() {
+private fun HoldPill(enabled: Boolean) {
     val p = P
     var pressed by remember { mutableStateOf(false) }
     val bg by animateColorAsState(if (pressed) p.green else p.soft, tween(160))
@@ -248,9 +248,11 @@ private fun HoldPill() {
         Modifier
             .fillMaxWidth()
             .height(44.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .clip(CircleShape)
             .background(bg)
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures(onPress = {
                     pressed = true
                     Store.holdDown()
@@ -342,7 +344,7 @@ private fun Legend(dashed: Boolean, label: String, value: Float?) {
 private fun LatencyCard() {
     val p = P
     val win = Store.graphWin
-    val data = Live.history.takeLast(win)
+    val data = Live.history.takeLast(win + 2)
     val lastPt = data.lastOrNull()
     val total = if (lastPt == null) null else (lastPt.measured + lastPt.estimated).roundToInt()
     Card {

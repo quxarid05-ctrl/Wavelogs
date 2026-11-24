@@ -55,15 +55,19 @@ private fun smooth(path: Path, pts: List<Offset>) {
 @Composable
 fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifier, height: Dp = 112.dp) {
     val p = P
-    val shift = remember { Animatable(0f) }
     val last = data.lastOrNull()
-    LaunchedEffect(last) {
-        if (last != null && data.size > 1) {
-            shift.snapTo(1f)
-            shift.animateTo(0f, tween(1000, easing = LinearEasing))
+    // the moment this newest point arrived (taken in the same frame as the data, so there is no one-frame jump)
+    val born = remember(last) { System.nanoTime() }
+    val frame = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(data.size > 1) {
+        while (data.size > 1) {
+            if (Ui.tab == 0) androidx.compose.runtime.withFrameNanos { frame.longValue = it }
+            else kotlinx.coroutines.delay(200)
         }
     }
     Canvas(modifier.fillMaxWidth().height(height)) {
+        frame.longValue   // redraw every frame while the graph is scrolling
+        val shiftV = (1f - (System.nanoTime() - born) / 1_000_000_000f).coerceIn(0f, 1f)
         val w = size.width
         val h = size.height
         val pad = 8.dp.toPx()
@@ -77,13 +81,20 @@ fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifie
             )
             return@Canvas
         }
-        var top = 20f
-        for (d in data) top = max(top, max(d.measured, d.estimated))
-        top *= 1.25f
+        var hi = 0f
+        var lo = Float.MAX_VALUE
+        for (d in data) {
+            hi = max(hi, max(d.measured, d.estimated))
+            lo = min(lo, min(d.measured, d.estimated))
+        }
+        // zoom to the real range so both lines are always visible, even when they are close or low
+        val span = max(hi - lo + 16f, 30f)
+        val floor = max(0f, lo - 8f)
+        val top = floor + span
         val step = w / (max(window, 2) - 1)
-        val off = shift.value * step
+        val off = shiftV * step
         fun xOf(i: Int) = w - (data.size - 1 - i) * step + off
-        fun yOf(v: Float) = h - pad - (v / top).coerceIn(0f, 1f) * (h - 2 * pad)
+        fun yOf(v: Float) = h - pad - ((v - floor) / (top - floor)).coerceIn(0f, 1f) * (h - 2 * pad)
 
         val mPts = data.mapIndexed { i, d -> Offset(xOf(i), yOf(d.measured)) }
         val ePts = data.mapIndexed { i, d -> Offset(xOf(i), yOf(d.estimated)) }
@@ -98,7 +109,7 @@ fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifie
         clipRect(0f, 0f, w, h) {
             drawPath(area, Brush.verticalGradient(listOf(p.primary.copy(alpha = 0.22f), p.primary.copy(alpha = 0f))))
             drawPath(
-                est, p.faint,
+                est, p.sub.copy(alpha = 0.75f),
                 style = Stroke(
                     width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
@@ -111,6 +122,11 @@ fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifie
 
 private const val WAVE_N = 48
 
+private fun smoothstep(a: Float, b: Float, x: Float): Float {
+    val t = ((x - a) / (b - a)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
 private fun DrawScope.drawWave(levels: FloatArray, phase: Float, base: Int, p: Pal, alpha: Float) {
     val w = size.width
     val h = size.height
@@ -121,7 +137,14 @@ private fun DrawScope.drawWave(levels: FloatArray, phase: Float, base: Int, p: P
     path.moveTo(x0, mid)
     for (i in 0 until WAVE_N) {
         val dir = if ((base + i) % 2 == 0) -1f else 1f
-        val amp = max(0.04f, min(1f, levels[i] * 1.15f)) * (h / 2 - 4.dp.toPx())
+        // blend with the neighbours so the peaks rise and fall smoothly
+        val l0 = levels[max(0, i - 1)]
+        val l2 = levels[min(WAVE_N - 1, i + 1)]
+        val lv = l0 * 0.25f + levels[i] * 0.5f + l2 * 0.25f
+        // the wave grows in from the right edge and fades out at the left edge
+        val t = ((i + 0.5f - phase) / WAVE_N).coerceIn(0f, 1f)
+        val e = min(smoothstep(0f, 0.14f, t), smoothstep(0f, 0.14f, 1f - t))
+        val amp = max(0.04f, min(1f, lv * 1.15f)) * e * (h / 2 - 4.dp.toPx())
         val x1 = x0 + seg
         path.cubicTo(x0 + seg * 0.15f, mid + dir * amp * 1.3f, x0 + seg * 0.85f, mid + dir * amp * 1.3f, x1, mid)
         x0 = x1
@@ -148,6 +171,10 @@ fun WaveformLive(level: () -> Float, dim: Boolean, modifier: Modifier = Modifier
     LaunchedEffect(Unit) {
         var lastPush = 0L
         while (true) {
+            if (Ui.tab != 1) {
+                kotlinx.coroutines.delay(200)
+                continue
+            }
             androidx.compose.runtime.withFrameNanos { now ->
                 if (lastPush == 0L) lastPush = now
                 if (now - lastPush >= 90_000_000L) {

@@ -171,7 +171,7 @@ class AudioService : Service() {
                 if (c == 2) {
                     val est = (PC_MS + HW_MS + Store.calib).coerceAtLeast(0f)
                     val meas = Store.pingRaw + Store.queueRaw
-                    Store.history = (Store.history + LatPoint(meas, est)).takeLast(60)
+                    Store.history = (Store.history + LatPoint(meas, est)).takeLast(70)
                 }
 
                 // auto-stop when no PC connects

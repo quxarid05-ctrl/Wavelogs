@@ -132,6 +132,7 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
     }
 
     var tab by remember { mutableIntStateOf(0) }
+    Ui.tab = tab
     val homeScroll = rememberScrollState()
     val micScroll = rememberScrollState()
     val setScroll = rememberScrollState()
@@ -143,8 +144,8 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
     CompositionLocalProvider(LocalPal provides pal) {
         Box(Modifier.fillMaxSize().background(pal.bg)) {
             for (i in 0..2) {
-                val a by animateFloatAsState(if (tab == i) 1f else 0f, tween(180), label = "pg$i")
-                if (tab == i || a > 0.005f) {
+                val a by animateFloatAsState(if (tab == i) 1f else 0f, tween(130), label = "pg$i")
+                run {
                     Box(
                         Modifier
                             .fillMaxSize()
