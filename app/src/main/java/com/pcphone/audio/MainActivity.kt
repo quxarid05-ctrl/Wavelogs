@@ -152,10 +152,10 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
                             .fillMaxSize()
                             .graphicsLayer { alpha = a }
                             .then(
-                                if (tab == i) Modifier
-                                else Modifier.layout { m, c ->          // hidden page: zero size, so it takes no touches
+                                if (tab == i || a > 0.005f) Modifier
+                                else Modifier.layout { m, c ->          // hidden page: parked far off screen, so no touch can ever reach it
                                     val pl = m.measure(c)
-                                    layout(0, 0) { pl.place(0, 0) }
+                                    layout(pl.width, pl.height) { pl.place(200000, 0) }
                                 }
                             )
                     ) {
