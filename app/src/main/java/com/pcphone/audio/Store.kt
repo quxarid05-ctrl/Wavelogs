@@ -150,6 +150,7 @@ object Store {
         if (prefs != null) return
         val p = c.applicationContext.getSharedPreferences("linkaudio", Context.MODE_PRIVATE)
         prefs = p
+        MemeBoard.init(c)
         earOn = p.getBoolean("earOn", true)
         earVol = p.getFloat("earVol", 100f)
         micOn = p.getBoolean("micOn", true)

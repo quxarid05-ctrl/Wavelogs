@@ -9,6 +9,7 @@ import sounddevice as sd
 
 PORT = 5555
 CTL_PORT = 5556        # latency ping
+KEY_PORT = 5557        # meme sound hotkeys (Numpad keys set in the app)
 MIC_RATE = 48000
 LAT_PREFILL = {"low": 0.02, "balanced": 0.05, "safe": 0.12}   # mic jitter buffer, seconds
 MIC_PREFILL = LAT_PREFILL["balanced"]   # default; changed by --lat
@@ -47,7 +48,7 @@ class MicBuf:
 
 def adb_forward():
     try:
-        for p in (PORT, CTL_PORT):
+        for p in (PORT, CTL_PORT, KEY_PORT):
             subprocess.run(["adb", "forward", f"tcp:{p}", f"tcp:{p}"],
                            check=True, capture_output=True)
         return True
@@ -120,6 +121,72 @@ def connect():
         time.sleep(1)
 
 
+def key_listener(alive):
+    """Meme hotkeys. The phone sends which Numpad key plays which sound ("B id:vk,id:vk");
+    when one of those keys is pressed we tell the phone to play it ("P id").
+    Only reads the key state, never blocks or changes any key, so games are not affected."""
+    if sys.platform != "win32":
+        return
+    user32 = ctypes.windll.user32
+    user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    while alive.is_set():
+        try:
+            c = socket.create_connection(("127.0.0.1", KEY_PORT), timeout=3)
+        except OSError:
+            time.sleep(1)
+            continue
+        c.settimeout(None)
+        c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        binds = {}               # virtual-key code -> sound id (replaced as a whole, so no lock needed)
+        dead = threading.Event()
+
+        def reader():
+            nonlocal binds
+            buf = b""
+            try:
+                while not dead.is_set():
+                    d = c.recv(4096)
+                    if not d:
+                        break
+                    buf += d
+                    while b"\n" in buf:
+                        line, buf = buf.split(b"\n", 1)
+                        text = line.decode(errors="ignore").strip()
+                        if text.startswith("B"):
+                            nb = {}
+                            for part in text[1:].strip().split(","):
+                                if ":" in part:
+                                    sid, vk = part.split(":", 1)
+                                    try:
+                                        nb[int(vk)] = sid
+                                    except ValueError:
+                                        pass
+                            binds = nb
+                            print("Meme keys:", len(nb), "sound(s) assigned")
+            except OSError:
+                pass
+            dead.set()
+
+        threading.Thread(target=reader, daemon=True).start()
+        down = {}
+        try:
+            while alive.is_set() and not dead.is_set():
+                for vk, sid in list(binds.items()):
+                    pressed = bool(user32.GetAsyncKeyState(vk) & 0x8000)
+                    if pressed and not down.get(vk):
+                        c.sendall(f"P {sid}\n".encode())
+                    down[vk] = pressed
+                time.sleep(0.01)
+        except OSError:
+            pass
+        dead.set()
+        try:
+            c.close()
+        except OSError:
+            pass
+        time.sleep(1)
+
+
 def run(sock, p, spk, cable):
     cable_idx, cable_wasapi = cable
     rate = int(spk["defaultSampleRate"])
@@ -189,6 +256,7 @@ def run(sock, p, spk, cable):
     out.start()
     threading.Thread(target=sender, daemon=True).start()
     threading.Thread(target=control, daemon=True).start()
+    threading.Thread(target=key_listener, args=(alive,), daemon=True).start()
     print(f"CONNECTED. PC audio ({rate} Hz) -> phone, phone mic -> CABLE Input.")
     buf = b""
     try:

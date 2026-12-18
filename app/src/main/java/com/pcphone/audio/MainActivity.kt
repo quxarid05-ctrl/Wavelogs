@@ -102,6 +102,7 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
     LaunchedEffect(Unit) {
         while (true) {
             Live.pull()
+            MemeBoard.tick()
             delay(50)
         }
     }
@@ -174,6 +175,7 @@ private fun Root(onToggle: () -> Unit, onRequestMic: () -> Unit) {
             EqSheet()
             CalibrationSheet()
             VoiceSheet()
+            MemeEditSheet()
             SourceSheet()
             StopSheet()
             SavePresetDialog()

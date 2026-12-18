@@ -62,11 +62,12 @@ object Ui {
     var deleteId by mutableStateOf<String?>(null)
     var deleteName by mutableStateOf("")
 
-    fun anyOpen() = eqOpen || calOpen || voiceOpen || sourceOpen || stopOpen || saveOpen || resetOpen || deleteId != null
+    fun anyOpen() = MemeBoard.editId != null || eqOpen || calOpen || voiceOpen || sourceOpen || stopOpen || saveOpen || resetOpen || deleteId != null
 
     /** Closes the top-most sheet or dialog. Returns false if nothing was open. */
     fun closeTop(): Boolean {
         when {
+            MemeBoard.editId != null -> MemeBoard.editId = null
             deleteId != null -> deleteId = null
             saveOpen -> saveOpen = false
             resetOpen -> resetOpen = false

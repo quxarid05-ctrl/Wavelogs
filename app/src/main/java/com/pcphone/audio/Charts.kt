@@ -48,6 +48,56 @@ private fun smooth(path: Path, pts: List<Offset>) {
     }
 }
 
+
+/** Same Catmull-Rom spline as [smooth], but sampled into a polyline (x always increases). */
+private fun sampleSmooth(pts: List<Offset>, per: Int): List<Offset> {
+    val out = ArrayList<Offset>(pts.size * per + 1)
+    if (pts.isEmpty()) return out
+    out.add(pts[0])
+    for (i in 0 until pts.size - 1) {
+        val p0 = pts.getOrElse(i - 1) { pts[i] }
+        val p1 = pts[i]
+        val p2 = pts[i + 1]
+        val p3 = pts.getOrElse(i + 2) { p2 }
+        val c1x = p1.x + (p2.x - p0.x) / 6f
+        val c1y = p1.y + (p2.y - p0.y) / 6f
+        val c2x = p2.x - (p3.x - p1.x) / 6f
+        val c2y = p2.y - (p3.y - p1.y) / 6f
+        for (k in 1..per) {
+            val t = k / per.toFloat()
+            val u = 1f - t
+            val a = u * u * u
+            val b = 3f * u * u * t
+            val c = 3f * u * t * t
+            val d = t * t * t
+            out.add(Offset(a * p1.x + b * c1x + c * c2x + d * p2.x, a * p1.y + b * c1y + c * c2y + d * p2.y))
+        }
+    }
+    return out
+}
+
+/**
+ * Dashed path whose dashes are pinned to the data (not to the start of the path),
+ * so they scroll left together with the graph and never jump when the oldest point drops off.
+ */
+private fun dashedPath(samples: List<Offset>, anchor: Float, dash: Float, gap: Float): Path {
+    val path = Path()
+    val period = dash + gap
+    var drawing = false
+    for (i in 0 until samples.size - 1) {
+        val a = samples[i]
+        val b = samples[i + 1]
+        val xm = (a.x + b.x) / 2f + anchor
+        val v = ((xm % period) + period) % period
+        if (v < dash) {
+            if (!drawing) path.moveTo(a.x, a.y)
+            path.lineTo(b.x, b.y)
+            drawing = true
+        } else drawing = false
+    }
+    return path
+}
+
 /**
  * Latency graph. Solid orange line = measured (USB ping + phone buffer),
  * dashed grey line = estimated (PC + phone hardware). Scrolls left smoothly once per second.
@@ -57,7 +107,8 @@ fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifie
     val p = P
     val last = data.lastOrNull()
     // the moment this newest point arrived (taken in the same frame as the data, so there is no one-frame jump)
-    val born = remember(last) { System.nanoTime() }
+    val arrivals = remember { longArrayOf(0L) }
+    val born = remember(last) { arrivals[0]++; System.nanoTime() }
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(data.size > 1) {
         while (data.size > 1) {
@@ -105,15 +156,14 @@ fun LatencyChart(data: List<LatPoint>, window: Int, modifier: Modifier = Modifie
             it.lineTo(mPts.first().x, h)
             it.close()
         }
-        val est = Path().also { smooth(it, ePts) }
+        val dashPx = 10f
+        val anchor = ((arrivals[0] * step.toDouble() - off) % (2.0 * dashPx)).toFloat()
+        val est = dashedPath(sampleSmooth(ePts, 10), anchor, dashPx, dashPx)
         clipRect(0f, 0f, w, h) {
             drawPath(area, Brush.verticalGradient(listOf(p.primary.copy(alpha = 0.22f), p.primary.copy(alpha = 0f))))
             drawPath(
                 est, p.sub.copy(alpha = 0.75f),
-                style = Stroke(
-                    width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
-                )
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Round)
             )
             drawPath(line, p.primary, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }

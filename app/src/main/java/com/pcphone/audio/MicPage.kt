@@ -74,6 +74,7 @@ fun MicPage(scroll: ScrollState, onRequestMic: () -> Unit) {
         Reveal(3) { VoiceCard() }
         Reveal(4) { TestCard(onRequestMic) }
         Reveal(5) { EqLinkCard() }
+        Reveal(6) { MemeCard() }
         Spacer(Modifier.height(112.dp).navigationBarsPadding())
     }
 }

@@ -22,7 +22,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
+import java.io.BufferedReader
 import java.io.DataInputStream
+import java.io.InputStreamReader
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -56,6 +58,7 @@ class AudioService : Service() {
     companion object {
         const val PORT = 5555
         const val CTL_PORT = 5556
+        const val KEY_PORT = 5557   // PC hotkeys for the meme sounds
         const val PC_MS = 15f   // estimated PC capture delay
         const val HW_MS = 12f   // estimated phone output delay
         const val ACTION_STOP = "com.pcphone.audio.STOP"
@@ -69,6 +72,9 @@ class AudioService : Service() {
     @Volatile private var ctlSock: Socket? = null
     private var server: ServerSocket? = null
     private var ctl: ServerSocket? = null
+    private var keySrv: ServerSocket? = null
+    @Volatile private var keySock: Socket? = null
+    private var sentBindVer = -1
     private var lastSig = ""
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -101,6 +107,7 @@ class AudioService : Service() {
             lastSig = ""
             Thread { serve() }.start()
             Thread { serveCtl() }.start()
+            Thread { serveKeys() }.start()
             Thread { monitorLoop() }.start()
         }
         return START_NOT_STICKY
@@ -116,6 +123,9 @@ class AudioService : Service() {
         Store.history = emptyList()
         try { server?.close() } catch (_: Exception) {}
         try { ctl?.close() } catch (_: Exception) {}
+        try { keySrv?.close() } catch (_: Exception) {}
+        try { keySock?.close() } catch (_: Exception) {}
+        MemeBoard.stop()
         try { activeSock?.close() } catch (_: Exception) {}
         try { ctlSock?.close() } catch (_: Exception) {}
         super.onDestroy()
@@ -191,6 +201,10 @@ class AudioService : Service() {
                     Store.autoStopLeft = -1
                 }
 
+                // meme hotkeys: send the list to the PC again when it changed
+                val ks = keySock
+                if (ks != null && sentBindVer != MemeBoard.bindVer) sendBinds(ks)
+
                 // notification text / buttons
                 val sig = "${Store.conn}|${Store.muted}|${Store.notifButtons}"
                 if (sig != lastSig) {
@@ -248,6 +262,45 @@ class AudioService : Service() {
                 try { s.close() } catch (_: Exception) {}
             }
         } catch (_: Exception) {}
+    }
+
+    private fun serveKeys() {
+        try {
+            val ss = ServerSocket()
+            ss.reuseAddress = true
+            ss.bind(InetSocketAddress(KEY_PORT))
+            keySrv = ss
+            while (running) {
+                val s = ss.accept()
+                try { keys(s) } catch (_: Exception) {}
+                keySock = null
+                try { s.close() } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+    }
+
+    /** Sends "B id:vk,id:vk" to the PC. */
+    private fun sendBinds(s: Socket) {
+        try {
+            synchronized(s) {
+                sentBindVer = MemeBoard.bindVer
+                val o = s.getOutputStream()
+                o.write(("B " + MemeBoard.binds() + "\n").toByteArray())
+                o.flush()
+            }
+        } catch (_: Exception) {}
+    }
+
+    /** The PC tells us which hotkey was pressed: "P id". */
+    private fun keys(s: Socket) {
+        s.tcpNoDelay = true
+        keySock = s
+        sendBinds(s)
+        val r = BufferedReader(InputStreamReader(s.getInputStream()))
+        while (running) {
+            val line = r.readLine() ?: break
+            if (line.startsWith("P ")) MemeBoard.play(line.substring(2).trim())
+        }
     }
 
     private fun ping(s: Socket) {
@@ -379,6 +432,7 @@ class AudioService : Service() {
                         continue
                     }
                     dsp.process(sb, n)
+                    MemeBoard.mix(sb, n)                         // meme sound heading to the PC
                     for (k in 0 until n) {
                         ob[2 * k] = (sb[k].toInt() and 0xFF).toByte()
                         ob[2 * k + 1] = (sb[k].toInt() shr 8).toByte()
