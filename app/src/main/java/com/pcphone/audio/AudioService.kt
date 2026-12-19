@@ -299,7 +299,7 @@ class AudioService : Service() {
         val r = BufferedReader(InputStreamReader(s.getInputStream()))
         while (running) {
             val line = r.readLine() ?: break
-            if (line.startsWith("P ")) MemeBoard.play(line.substring(2).trim())
+            if (line.startsWith("P ")) MemeBoard.toggle(line.substring(2).trim())   // same key again = stop
         }
     }
 
